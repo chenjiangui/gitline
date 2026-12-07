@@ -26,13 +26,16 @@ export type GitBranchTreePayload = {
   remotes: GitRemoteBranchGroup[];
 };
 
-/** One line from `git blame --porcelain`. */
-export type GitWorkingState = {
+/** 仓库工作区未提交更改摘要（仅统计数量，用于多仓库选择器状态提示）。 */
+export type RepoWorkingSummary = {
   staged: number;
   modified: number;
   untracked: number;
   conflicted: number;
 };
+
+/** One line from `git blame --porcelain`. */
+export type GitWorkingState = RepoWorkingSummary;
 
 export type GitStashEntry = {
   /** Stash ref like `stash@{0}`. */

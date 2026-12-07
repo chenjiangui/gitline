@@ -34,6 +34,16 @@ export type CommitGraphWebviewUi = {
   commitListAria: string;
   repoMenuWorkspace: string;
   repoMenuRecent: string;
+  repoMenuDirty: string;
+  repoMenuDirtyOnly: string;
+  repoMenuShowAll: string;
+  repoDirtySingleTitle: string;
+  repoDirtyMultiTitle: string;
+  repoDirtyItemCount: string;
+  repoWorkingStaged: string;
+  repoWorkingModified: string;
+  repoWorkingUntracked: string;
+  repoWorkingConflicted: string;
   repoMenuOpenOther: string;
   repoMenuClearRecent: string;
   repoMenuFilter: string;
@@ -202,6 +212,16 @@ export function getCommitGraphWebviewUi(): CommitGraphWebviewUi {
     moreRefsLabel: vscode.l10n.t("+{0}"),
     repoMenuWorkspace: vscode.l10n.t("Workspace"),
     repoMenuRecent: vscode.l10n.t("Recent"),
+    repoMenuDirty: vscode.l10n.t("Uncommitted changes"),
+    repoMenuDirtyOnly: vscode.l10n.t("Changes only"),
+    repoMenuShowAll: vscode.l10n.t("Show all"),
+    repoDirtySingleTitle: vscode.l10n.t("1 other repository has uncommitted changes (click to switch)"),
+    repoDirtyMultiTitle: vscode.l10n.t("{0} other repositories have uncommitted changes (click to switch)"),
+    repoDirtyItemCount: vscode.l10n.t("{0} uncommitted"),
+    repoWorkingStaged: vscode.l10n.t("{0} staged"),
+    repoWorkingModified: vscode.l10n.t("{0} modified"),
+    repoWorkingUntracked: vscode.l10n.t("{0} untracked"),
+    repoWorkingConflicted: vscode.l10n.t("{0} conflicted"),
     repoMenuOpenOther: vscode.l10n.t("Open another repository…"),
     repoMenuClearRecent: vscode.l10n.t("Clear recent repositories"),
     repoMenuFilter: vscode.l10n.t("Filter repositories"),

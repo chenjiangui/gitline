@@ -225,6 +225,57 @@
   flex: 0 1 auto;
   min-width: 0;
   display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gv-shell .gv-repo-dirty-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78em;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--vscode-gitDecoration-modifiedResourceForeground, #f0883e) 16%, transparent);
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #f0883e);
+  border: 1px solid color-mix(in srgb, var(--vscode-gitDecoration-modifiedResourceForeground, #f0883e) 45%, transparent);
+}
+
+.gv-shell .gv-repo-dirty-badge[hidden] {
+  display: none !important;
+}
+
+.gv-shell .gv-repo-dirty-badge:hover {
+  background: color-mix(in srgb, var(--vscode-gitDecoration-modifiedResourceForeground, #f0883e) 26%, transparent);
+  border-color: var(--vscode-gitDecoration-modifiedResourceForeground, #f0883e);
+}
+
+.gv-shell .gv-repo-dirty-badge:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.gv-shell .gv-repo-dirty-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.gv-shell .gv-repo-dirty-badge--conflicted {
+  background: color-mix(in srgb, var(--vscode-errorForeground, #f85149) 18%, transparent);
+  color: var(--vscode-errorForeground, #f85149);
+  border-color: color-mix(in srgb, var(--vscode-errorForeground, #f85149) 48%, transparent);
+}
+
+.gv-shell .gv-repo-dirty-badge--conflicted:hover {
+  background: color-mix(in srgb, var(--vscode-errorForeground, #f85149) 28%, transparent);
+  border-color: var(--vscode-errorForeground, #f85149);
 }
 
 .gv-shell .gv-repo-badge {

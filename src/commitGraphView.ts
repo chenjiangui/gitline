@@ -66,6 +66,7 @@ const WEBVIEW_MODULES = [
   "commitList.js",
   "layout.js",
   "worktreeMenu.js",
+  "repoPicker.js",
   "main.js",
 ];
 
@@ -119,6 +120,10 @@ export function buildCommitGraphShellHtml(
     <div class="gv-title-row gv-topbar__headline">
       <div class="gv-repo-picker">
         <button type="button" class="gv-repo-badge" id="repo-path" aria-haspopup="true" aria-expanded="false" title="${escapeHtml(ui.repoPickerTitle)}"></button>
+        <button type="button" class="gv-repo-dirty-badge" id="repo-dirty-badge" hidden>
+          <span class="gv-repo-dirty-badge__dot" aria-hidden="true"></span>
+          <span class="gv-repo-dirty-badge__count" id="repo-dirty-count"></span>
+        </button>
         <div class="gv-repo-menu" id="repo-menu" role="dialog" aria-label="${escapeHtml(ui.repoPickerTitle)}" hidden></div>
       </div>
       <div class="gv-worktree-picker" id="worktree-picker" hidden>

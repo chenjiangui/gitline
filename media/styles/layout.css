@@ -181,6 +181,18 @@ body.gv-resizing * {
   display: none;
 }
 
+.gv-shell .gv-repo-menu__heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 2px 10px;
+}
+
+.gv-shell .gv-repo-menu__heading-row .gv-repo-menu__heading {
+  padding: 0;
+}
+
 .gv-shell .gv-repo-menu__heading {
   padding: 6px 10px 2px;
   font-size: 0.68em;
@@ -190,9 +202,34 @@ body.gv-resizing * {
   color: var(--gv-muted);
 }
 
+.gv-shell .gv-repo-menu__dirty-toggle {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--gv-line);
+  background: transparent;
+  color: var(--gv-muted);
+  font-size: 0.72em;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.5;
+}
+
+.gv-shell .gv-repo-menu__dirty-toggle:hover,
+.gv-shell .gv-repo-menu__dirty-toggle:focus-visible {
+  color: var(--vscode-foreground);
+  border-color: color-mix(in srgb, var(--gv-accent) 45%, var(--gv-line));
+  outline: none;
+}
+
+.gv-shell .gv-repo-menu__dirty-toggle--active {
+  background: color-mix(in srgb, var(--vscode-gitDecoration-modifiedResourceForeground, #f0883e) 18%, transparent);
+  border-color: color-mix(in srgb, var(--vscode-gitDecoration-modifiedResourceForeground, #f0883e) 48%, transparent);
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #f0883e);
+}
+
 .gv-shell .gv-repo-menu__item {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
 }
 
@@ -215,6 +252,37 @@ body.gv-resizing * {
   text-overflow: ellipsis;
   font-size: 0.9em;
   color: var(--gv-muted);
+}
+
+.gv-shell .gv-repo-menu__status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--gv-font-mono);
+  font-size: 0.8em;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #f0883e);
+  background: color-mix(in srgb, var(--vscode-gitDecoration-modifiedResourceForeground, #f0883e) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--vscode-gitDecoration-modifiedResourceForeground, #f0883e) 38%, transparent);
+}
+
+.gv-shell .gv-repo-menu__status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.gv-shell .gv-repo-menu__status--conflicted {
+  color: var(--vscode-errorForeground, #f85149);
+  background: color-mix(in srgb, var(--vscode-errorForeground, #f85149) 14%, transparent);
+  border-color: color-mix(in srgb, var(--vscode-errorForeground, #f85149) 42%, transparent);
 }
 
 .gv-shell .gv-repo-menu__item:focus-visible {

@@ -214,10 +214,41 @@
   // Opening it asks the host to scan the disk again; the list re-renders when that answer comes.
 
   var repoFilter = "";
+  var repoDirtyOnly = false;
+  var pendingOpenWorkRoot = "";
+  var RP = GV.repoPicker;
 
   function repoItemsFromState() {
     if (S.repoItems && S.repoItems.length) return S.repoItems;
     return S.repoList.map(function (p) { return { path: p, name: u.baseName(p), detail: "", group: "workspace" }; });
+  }
+
+  function renderRepoDirtyBadge() {
+    var badge = $("repo-dirty-badge");
+    var countEl = $("repo-dirty-count");
+    if (!badge || !countEl) return;
+    var dirty = RP.otherDirtyRepos(repoItemsFromState(), S.selectedRepo);
+    if (!dirty.length) {
+      u.setHidden(badge, true);
+      badge.classList.remove("gv-repo-dirty-badge--conflicted");
+      return;
+    }
+    countEl.textContent = String(dirty.length);
+    var anyConflict = dirty.some(function (it) { return RP.hasConflicts(it.working); });
+    badge.classList.toggle("gv-repo-dirty-badge--conflicted", anyConflict);
+    var header = dirty.length === 1
+      ? (UI.repoDirtySingleTitle || "1 other repository has uncommitted changes (click to switch)")
+      : (UI.repoDirtyMultiTitle || "{0} other repositories have uncommitted changes (click to switch)").replace("{0}", String(dirty.length));
+    var lines = dirty.slice(0, 8).map(function (it) {
+      var n = RP.dirtyCount(it.working);
+      var countLabel = (UI.repoDirtyItemCount || "{0} uncommitted").replace("{0}", String(n));
+      return "• " + it.name + " (" + countLabel + ")";
+    });
+    if (dirty.length > 8) lines.push("+" + (dirty.length - 8));
+    var tip = header + "\n" + lines.join("\n");
+    badge.title = tip;
+    badge.setAttribute("aria-label", tip);
+    u.setHidden(badge, false);
   }
 
   function closeRepoMenu() {
@@ -233,15 +264,30 @@
 
   function repoMenuItem(it) {
     var active = it.path === S.selectedRepo;
-    var item = u.el("button", "gv-repo-menu__item" + (active ? " gv-repo-menu__item--active" : ""));
+    var count = RP.dirtyCount(it.working);
+    var conflicted = RP.hasConflicts(it.working);
+    var cls = "gv-repo-menu__item"
+      + (active ? " gv-repo-menu__item--active" : "")
+      + (count > 0 ? " gv-repo-menu__item--dirty" : "")
+      + (conflicted ? " gv-repo-menu__item--conflicted" : "");
+    var item = u.el("button", cls);
     item.type = "button";
     // A listbox of repositories: each entry is an option, the current one selected.
     item.setAttribute("role", "option");
     item.setAttribute("aria-selected", active ? "true" : "false");
-    item.title = it.path;
+    item.setAttribute("data-dirty", count > 0 ? "1" : "0");
+    var breakdown = RP.formatDirtyBreakdown(it.working, UI);
+    item.title = breakdown ? it.path + "\n" + breakdown : it.path;
     item.appendChild(u.el("span", "gv-repo-menu__check", active ? "✓" : ""));
     item.appendChild(u.el("span", "gv-repo-menu__name", it.name));
     if (it.detail) item.appendChild(u.el("span", "gv-repo-menu__detail", it.detail));
+    if (count > 0) {
+      var status = u.el("span", "gv-repo-menu__status" + (conflicted ? " gv-repo-menu__status--conflicted" : ""));
+      status.appendChild(u.el("span", "gv-repo-menu__status-dot"));
+      status.appendChild(document.createTextNode(RP.formatDirtyBadgeText(it.working)));
+      if (breakdown) status.title = breakdown;
+      item.appendChild(status);
+    }
     item.addEventListener("click", function (ev) {
       ev.stopPropagation();
       closeRepoMenu();
@@ -261,17 +307,24 @@
     return b;
   }
 
-  function section(title, items) {
+  function section(title, items, headingAction) {
     if (!items.length) return null;
     var box = u.el("div", "gv-repo-menu__section");
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", title);
-    box.appendChild(u.el("div", "gv-repo-menu__heading", title));
+    if (headingAction) {
+      var row = u.el("div", "gv-repo-menu__heading-row");
+      row.appendChild(u.el("div", "gv-repo-menu__heading", title));
+      row.appendChild(headingAction);
+      box.appendChild(row);
+    } else {
+      box.appendChild(u.el("div", "gv-repo-menu__heading", title));
+    }
     items.forEach(function (it) { box.appendChild(repoMenuItem(it)); });
     return box;
   }
 
-  /** Hides entries that do not match the filter (name or location), and sections left empty. */
+  /** Hides entries that do not match the filter (name or location) or dirty-only toggle, and sections left empty. */
   function applyRepoFilter() {
     var menu = $("repo-menu");
     var q = repoFilter.trim().toLowerCase();
@@ -279,7 +332,9 @@
     Array.prototype.forEach.call(menu.querySelectorAll(".gv-repo-menu__section"), function (sec) {
       var shown = 0;
       Array.prototype.forEach.call(sec.querySelectorAll("button.gv-repo-menu__item"), function (b) {
-        var ok = !q || (b.textContent + " " + b.title).toLowerCase().indexOf(q) >= 0;
+        var dirtyOk = !repoDirtyOnly || b.getAttribute("data-dirty") === "1";
+        var textOk = !q || (b.textContent + " " + b.title).toLowerCase().indexOf(q) >= 0;
+        var ok = dirtyOk && textOk;
         b.hidden = !ok;
         if (ok) shown++;
       });
@@ -298,6 +353,7 @@
     var a = document.activeElement;
     if (!a || !menu.contains(a)) return a === document.body || !a ? { lost: true } : null;
     if (a.classList.contains("gv-repo-menu__filter")) return { filter: true };
+    if (a.classList.contains("gv-repo-menu__dirty-toggle")) return { cls: "gv-repo-menu__dirty-toggle" };
     if (a.classList.contains("gv-repo-menu__open")) return { cls: "gv-repo-menu__open" };
     if (a.classList.contains("gv-repo-menu__clear")) return { cls: "gv-repo-menu__clear" };
     return a.title ? { path: a.title } : { lost: true };
@@ -331,12 +387,35 @@
       filter.addEventListener("input", function () { repoFilter = filter.value; applyRepoFilter(); });
       menu.appendChild(filter);
     }
-    var ws = section(UI.repoMenuWorkspace || "Workspace", items.filter(function (i) { return i.group !== "recent"; }));
-    var recent = items.filter(function (i) { return i.group === "recent"; });
-    var rc = section(UI.repoMenuRecent || "Recent", recent);
+    var parts = RP.splitRepoSections(items);
+    if (!parts.dirty.length) repoDirtyOnly = false;
+    var hasClean = parts.workspace.length + parts.recent.length > 0;
+    var dirtyToggle = null;
+    if (parts.dirty.length && hasClean) {
+      dirtyToggle = u.el(
+        "button",
+        "gv-repo-menu__dirty-toggle" + (repoDirtyOnly ? " gv-repo-menu__dirty-toggle--active" : ""),
+        repoDirtyOnly ? (UI.repoMenuShowAll || "Show all") : (UI.repoMenuDirtyOnly || "Changes only")
+      );
+      dirtyToggle.type = "button";
+      dirtyToggle.setAttribute("aria-pressed", repoDirtyOnly ? "true" : "false");
+      dirtyToggle.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        repoDirtyOnly = !repoDirtyOnly;
+        dirtyToggle.textContent = repoDirtyOnly ? (UI.repoMenuShowAll || "Show all") : (UI.repoMenuDirtyOnly || "Changes only");
+        dirtyToggle.classList.toggle("gv-repo-menu__dirty-toggle--active", repoDirtyOnly);
+        dirtyToggle.setAttribute("aria-pressed", repoDirtyOnly ? "true" : "false");
+        applyRepoFilter();
+      });
+    }
+    var dirtyTitle = (UI.repoMenuDirty || "Uncommitted changes") + " (" + parts.dirty.length + ")";
+    var ds = section(dirtyTitle, parts.dirty, dirtyToggle);
+    var ws = section(UI.repoMenuWorkspace || "Workspace", parts.workspace);
+    var rc = section(UI.repoMenuRecent || "Recent", parts.recent);
     var list = u.el("div", "gv-repo-menu__list");
     list.setAttribute("role", "listbox");
     list.setAttribute("aria-label", UI.repoPickerTitle || "Repositories");
+    if (ds) list.appendChild(ds);
     if (ws) list.appendChild(ws);
     if (rc) list.appendChild(rc);
     menu.appendChild(list);
@@ -349,7 +428,8 @@
     menu.appendChild(sep);
     menu.appendChild(actionItem(UI.repoMenuOpenOther || "Open another repository…", "gv-repo-menu__open",
       function () { post("openRepository", {}); }));
-    if (recent.length) {
+    var hasRecent = items.some(function (i) { return i.group === "recent"; });
+    if (hasRecent) {
       menu.appendChild(actionItem(UI.repoMenuClearRecent || "Clear recent repositories", "gv-repo-menu__clear",
         function () { post("clearRecentRepos", {}); }));
     }
@@ -370,6 +450,7 @@
     }
     if (worktreeMenu) worktreeMenu.close();
     repoFilter = "";
+    repoDirtyOnly = false;
     menu.hidden = false;
     $("repo-path").setAttribute("aria-expanded", "true");
     renderRepoMenu(true);
@@ -480,6 +561,8 @@
     S.worktrees = Array.isArray(payload.worktrees) ? payload.worktrees : [];
     setRepoHeader(payload.repoRoot || "", payload.branch || "", payload.viewRev || "",
       Array.isArray(payload.viewRefs) ? payload.viewRefs : []);
+    renderRepoDirtyBadge();
+    if (!$("repo-menu").hidden) renderRepoMenu(false);
     if (worktreeMenu) {
       worktreeMenu.renderButton();
       if (worktreeMenu.isOpen()) worktreeMenu.renderMenu(false);
@@ -493,17 +576,31 @@
     // The working-changes pane stays through a reload (each stage / commit reloads the graph):
     // re-rendering it would drop the caret from the message box. Not across repositories, though.
     var root = payload.repoRoot || "";
-    if (S.workRoot && root !== S.workRoot) {
+    var switchedRepo = !!(S.workRoot && root !== S.workRoot);
+    if (switchedRepo) {
       workPane.reset();
       if (workPane.isOpen()) S.currentHash = "";
+      var canvas = document.querySelector(".gv-graph-canvas");
+      if (canvas) canvas.scrollTop = 0;
     }
     S.workRoot = root;
+    var openWorkAfterRender = !!(pendingOpenWorkRoot && root === pendingOpenWorkRoot);
+    if (openWorkAfterRender || !root) pendingOpenWorkRoot = "";
     if (!workPane.isOpen()) detailPane.showHint();
     if (!commitList.render(payload)) {
+      if (openWorkAfterRender && RP.dirtyCount(payload.working) > 0) {
+        hideEmptyCard();
+        app.actions.showWork();
+        return;
+      }
       showEmptyCard(UI.emptyNoCommitsTitle || "", UI.emptyNoCommitsBody || "");
       return;
     }
     hideEmptyCard();
+    if (openWorkAfterRender && RP.dirtyCount(payload.working) > 0) {
+      app.actions.showWork();
+      return;
+    }
     // A re-render (auto-refresh, next page) keeps the commit the user was looking at open.
     reopenCurrentCommit(commits);
   }
@@ -604,6 +701,12 @@
       S.repoItems = Array.isArray(d.items) ? d.items : [];
       S.repoList = S.repoItems.map(function (i) { return i.path; });
       if (typeof d.selectedRepo === "string" && d.selectedRepo) S.selectedRepo = d.selectedRepo;
+      renderRepoDirtyBadge();
+      if (!$("repo-menu").hidden) renderRepoMenu(false);
+    },
+    repoStatuses: function (d) {
+      S.repoItems = RP.mergeRepoStatuses(repoItemsFromState(), d.statuses);
+      renderRepoDirtyBadge();
       if (!$("repo-menu").hidden) renderRepoMenu(false);
     },
     worktreeList: function (d) {
@@ -755,6 +858,17 @@
     ev.stopPropagation();
     toggleRepoMenu();
   });
+  if ($("repo-dirty-badge")) {
+    $("repo-dirty-badge").addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      closeRepoMenu();
+      if (worktreeMenu) worktreeMenu.close();
+      var target = RP.nextDirtyRepo(repoItemsFromState(), S.selectedRepo);
+      if (!target) return;
+      pendingOpenWorkRoot = target.path;
+      post("selectRepo", { root: target.path });
+    });
+  }
   document.addEventListener("click", closeRepoMenu);
   // Ctrl/Cmd+F: search commits, as in other graph views.
   document.addEventListener("keydown", function (ev) {

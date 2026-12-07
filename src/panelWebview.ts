@@ -33,7 +33,7 @@ import {
   suggestedWorktreePath,
   unlockWorktree,
 } from "./gitWorktrees";
-import type { GitWorktreeEntry } from "./types";
+import type { GitWorktreeEntry, RepoWorkingSummary } from "./types";
 import { classifyRevs, defaultViewForRevs, normalizeRevs, revsForDefaultView } from "./viewSelection";
 import {
   assertCommitHash,
@@ -69,8 +69,10 @@ import {
   type RebaseAction,
   type RebaseTodoItem,
 } from "./rebaseRun";
-import { invalidateRepoScan, listRepoRoots, pickCommitGraphRepoRoot, sameRepo } from "./repoPick";
+import { readBuiltInGitWorkingStates, watchBuiltInGitChanges } from "./gitExtensionRoots";
+import { invalidateRepoScan, listRepoRoots, pickCommitGraphRepoRoot, repoIdentity, sameRepo } from "./repoPick";
 import { existingRecent, normalizeRecent, pushRecent, repoLabel } from "./repoScan";
+import { RepoStatusCache } from "./repoStatus";
 
 let panelViewRef: vscode.WebviewView | undefined;
 let extContext: vscode.ExtensionContext | undefined;
@@ -327,20 +329,70 @@ async function listAllRepos(force = false): Promise<{ workspace: string[]; recen
   return { workspace, recent, all: [...workspace, ...recent] };
 }
 
-type RepoItem = { path: string; name: string; detail: string; group: "workspace" | "recent" };
+type RepoItem = {
+  path: string;
+  name: string;
+  detail: string;
+  group: "workspace" | "recent";
+  working?: RepoWorkingSummary;
+};
+
+const REPO_STATUS_TTL_MS = 5000;
+const REPO_STATUS_CONCURRENCY = 3;
+const repoStatusCache = new RepoStatusCache(repoIdentity);
+let lastPushedStatusesJson = "";
+
+function postStatusesIfChanged(webview: vscode.Webview, roots: readonly string[]): void {
+  if (panelViewRef?.webview !== webview) return;
+  const statuses = repoStatusCache.snapshot(roots);
+  const json = JSON.stringify(statuses);
+  if (json === lastPushedStatusesJson) return;
+  lastPushedStatusesJson = json;
+  void webview.postMessage({ type: "repoStatuses", statuses });
+}
+
+/** 异步刷新未被内置 Git 扩展托管的仓库状态（限流并发），变更后增量推送给 webview。 */
+async function refreshOtherRepoStatuses(
+  webview: vscode.Webview,
+  roots: readonly string[],
+  force: boolean,
+): Promise<void> {
+  if (!roots.length || panelViewRef?.webview !== webview) return;
+  const builtIn = await readBuiltInGitWorkingStates();
+  await repoStatusCache.refreshUncovered(roots, {
+    builtIn,
+    fetchCli: (r) => readWorkingState(r),
+    force,
+    ttlMs: REPO_STATUS_TTL_MS,
+    concurrency: REPO_STATUS_CONCURRENCY,
+  });
+  postStatusesIfChanged(webview, roots);
+}
 
 /** What the picker shows for each repository: name, where it is, and which section it belongs to. */
 async function repoItems(force = false): Promise<RepoItem[]> {
-  const { workspace, recent } = await listAllRepos(force);
+  const [{ workspace, recent }, builtIn] = await Promise.all([
+    listAllRepos(force),
+    readBuiltInGitWorkingStates(),
+  ]);
+  repoStatusCache.applyBuiltIn(builtIn);
   const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
-  const item = (p: string, group: RepoItem["group"]): RepoItem => ({ path: p, group, ...repoLabel(p, folders) });
+  const item = (p: string, group: RepoItem["group"]): RepoItem => ({
+    path: p,
+    group,
+    ...repoLabel(p, folders),
+    working: repoStatusCache.get(p),
+  });
   return [...workspace.map((p) => item(p, "workspace")), ...recent.map((p) => item(p, "recent"))];
 }
 
 async function sendRepoList(webview: vscode.Webview, force: boolean): Promise<void> {
   const items = await repoItems(force);
   const selected = await getActiveRepoRoot();
+  const roots = items.map((i) => i.path);
+  lastPushedStatusesJson = JSON.stringify(repoStatusCache.snapshot(roots));
   void webview.postMessage({ type: "repoList", items, selectedRepo: selected ?? "" });
+  void refreshOtherRepoStatuses(webview, roots, force);
 }
 
 /**
@@ -1070,6 +1122,10 @@ async function sendGraphPayload(
       shownRevs = dropSelection ? [] : revs;
       shownRoot = root;
     }
+    repoStatusCache.set(root, working, "git-cli");
+    const enrichedItems = items.map((it) => (sameRepo(it.path, root) ? { ...it, working } : it));
+    const allRoots = enrichedItems.map((i) => i.path);
+    lastPushedStatusesJson = JSON.stringify(repoStatusCache.snapshot(allRoots));
     webview.postMessage({
       type: "graphPayload",
       payload: {
@@ -1078,8 +1134,8 @@ async function sendGraphPayload(
         requestId,
         session,
         repoRoot: root,
-        repos: items.map((i) => i.path),
-        repoItems: items,
+        repos: allRoots,
+        repoItems: enrichedItems,
         selectedRepo: root,
         branch,
         // viewRev: "", ALL_REFS or the one clicked branch; a list is described by viewRefs instead.
@@ -1105,6 +1161,7 @@ async function sendGraphPayload(
         worktrees,
       },
     });
+    void refreshOtherRepoStatuses(webview, allRoots, false);
   } catch (e: unknown) {
     const msg = errorMessage(e);
     webview.postMessage({ type: "graphError", code: "git", message: msg, requestId, session });
@@ -1885,7 +1942,37 @@ export function registerGitlinePanelWebview(context: vscode.ExtensionContext): v
         "**/.git/{HEAD,refs/**,packed-refs,FETCH_HEAD,index}",
       );
       let reloadTimer: ReturnType<typeof setTimeout> | undefined;
-      const scheduleReload = (): void => {
+      let statusSyncTimer: ReturnType<typeof setTimeout> | undefined;
+      let disposed = false;
+
+      const scheduleBuiltInSync = (): void => {
+        if (statusSyncTimer) clearTimeout(statusSyncTimer);
+        statusSyncTimer = setTimeout(() => {
+          if (disposed || panelViewRef !== webviewView) return;
+          void Promise.all([listAllRepos(false), readBuiltInGitWorkingStates()]).then(([{ all }, builtIn]) => {
+            if (disposed || panelViewRef !== webviewView) return;
+            repoStatusCache.applyBuiltIn(builtIn);
+            postStatusesIfChanged(webview, all);
+          });
+        }, 300);
+      };
+
+      const invalidateFromGitUri = (uri?: vscode.Uri): void => {
+        if (!uri || uri.scheme !== "file") return;
+        const marker = `${path.sep}.git`;
+        const idx = uri.fsPath.lastIndexOf(marker);
+        if (idx > 0) {
+          const repoDir = uri.fsPath.slice(0, idx);
+          repoStatusCache.invalidate(repoDir);
+          void listAllRepos(false).then(({ all }) => {
+            if (disposed || panelViewRef !== webviewView) return;
+            void refreshOtherRepoStatuses(webview, all, false);
+          });
+        }
+      };
+
+      const scheduleReload = (uri?: vscode.Uri): void => {
+        invalidateFromGitUri(uri);
         if (reloadTimer) clearTimeout(reloadTimer);
         reloadTimer = setTimeout(() => {
           if (panelViewRef === webviewView) {
@@ -1897,9 +1984,49 @@ export function registerGitlinePanelWebview(context: vscode.ExtensionContext): v
       refsWatcher.onDidCreate(scheduleReload);
       refsWatcher.onDidDelete(scheduleReload);
 
+      // 优先监听内置 vscode.git 扩展的多仓库状态变更，零额外子进程即可实时更新面板徽标
+      let gitWatchDisp: vscode.Disposable | undefined;
+      void watchBuiltInGitChanges(scheduleBuiltInSync).then((d) => {
+        if (disposed) d.dispose();
+        else gitWatchDisp = d;
+      });
+
+      // 兜底：当文件保存在未被 vscode.git 托管的仓库中时，按防抖局部刷新该仓库状态
+      let saveRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+      const pendingSavedFiles = new Set<string>();
+      const savedDocSub = vscode.workspace.onDidSaveTextDocument((doc) => {
+        if (doc.uri.scheme !== "file" || disposed || panelViewRef !== webviewView) return;
+        pendingSavedFiles.add(path.normalize(doc.uri.fsPath));
+        if (saveRefreshTimer) clearTimeout(saveRefreshTimer);
+        saveRefreshTimer = setTimeout(() => {
+          const files = [...pendingSavedFiles];
+          pendingSavedFiles.clear();
+          if (disposed || panelViewRef !== webviewView || !files.length) return;
+          void Promise.all([listAllRepos(false), readBuiltInGitWorkingStates()]).then(([{ all }, builtIn]) => {
+            if (disposed || panelViewRef !== webviewView) return;
+            const builtInIds = new Set([...builtIn.keys()].map((k) => repoIdentity(k)));
+            let dirtyAny = false;
+            for (const r of all) {
+              if (builtInIds.has(repoIdentity(r))) continue;
+              const normRoot = path.normalize(r);
+              if (files.some((f) => f === normRoot || f.startsWith(normRoot + path.sep))) {
+                repoStatusCache.invalidate(r);
+                dirtyAny = true;
+              }
+            }
+            if (dirtyAny) void refreshOtherRepoStatuses(webview, all, false);
+          });
+        }, 450);
+      });
+
       webviewView.onDidDispose(() => {
+        disposed = true;
         refsWatcher.dispose();
+        savedDocSub.dispose();
+        gitWatchDisp?.dispose();
         if (reloadTimer) clearTimeout(reloadTimer);
+        if (statusSyncTimer) clearTimeout(statusSyncTimer);
+        if (saveRefreshTimer) clearTimeout(saveRefreshTimer);
         if (panelViewRef === webviewView) {
           panelViewRef = undefined;
         }
