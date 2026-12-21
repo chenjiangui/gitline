@@ -79,9 +79,15 @@ let extContext: vscode.ExtensionContext | undefined;
 
 const SELECTED_REPO_KEY = "gitline.selectedRepo";
 const FILE_VIEW_KEY = "gitline.fileView";
+const BRANCH_VIEW_KEY = "gitline.branchView";
 
 function readFileViewPref(): "list" | "tree" {
   return extContext?.workspaceState.get<string>(FILE_VIEW_KEY) === "tree" ? "tree" : "list";
+}
+
+/** Branch sidebar layout: "flat" groups (the original look) or nested by "/" segment ("tree"). */
+function readBranchViewPref(): "flat" | "tree" {
+  return extContext?.workspaceState.get<string>(BRANCH_VIEW_KEY) === "tree" ? "tree" : "flat";
 }
 /** Upper bound for one graph request — the webview pages up to this in steps as you scroll. */
 const MAX_GRAPH_COMMITS = 50000;
@@ -1626,6 +1632,7 @@ export function registerGitlinePanelWebview(context: vscode.ExtensionContext): v
       const htmlLang = getWebviewHtmlLang();
       webview.html = buildCommitGraphShellHtml(webview, context.extensionUri, ui, htmlLang, {
         fileView: readFileViewPref(),
+        branchView: readBranchViewPref(),
         openingRevs: readConfiguredOpeningRevs(),
         display: readDisplayPrefs(),
       });
@@ -1671,6 +1678,10 @@ export function registerGitlinePanelWebview(context: vscode.ExtensionContext): v
           }
           if (msg?.type === "setFileView" && (msg.mode === "list" || msg.mode === "tree")) {
             void extContext?.workspaceState.update(FILE_VIEW_KEY, msg.mode);
+            return;
+          }
+          if (msg?.type === "setBranchView" && (msg.mode === "flat" || msg.mode === "tree")) {
+            void extContext?.workspaceState.update(BRANCH_VIEW_KEY, msg.mode);
             return;
           }
           if (msg?.type === "selectRepo" && typeof msg.root === "string") {

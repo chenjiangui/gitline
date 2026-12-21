@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Flat or tree branch list.** The icon at the right end of the branch filter box switches the
+  sidebar between the flat list and a folder tree nested by `/` segment (`feature` → `checkout`,
+  `search`), for local and remote branches alike. Segment folders collapse like the Local/Remote
+  groups, single-child chains stay on one row (`release/2026`), and the choice is remembered
+  per workspace.
 - **Right-click a file in the working-changes pane** for its own menu, as Source Control has:
   **Open Changes**, **Open file**, **Open File (HEAD)**, **Stage** / **Unstage Changes**,
   **Discard changes** (**Delete file** for an untracked one), **Add to .gitignore**, **Reveal in

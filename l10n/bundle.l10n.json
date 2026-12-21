@@ -26,6 +26,8 @@
   "Fetch {0}?": "Fetch {0}?",
   "View as tree": "View as tree",
   "View as list": "View as list",
+  "View branches as tree": "View branches as tree",
+  "View branches as flat list": "View branches as flat list",
   "Open file": "Open file",
   "Force delete branch {0}? Unmerged commits will be lost.": "Force delete branch {0}? Unmerged commits will be lost.",
   "Gitline": "Gitline",

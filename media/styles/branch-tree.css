@@ -55,7 +55,8 @@
   align-items: center;
   gap: 4px;
   height: 20px;
-  padding: 0 6px;
+  /* Tree mode: --gv-depth (1, 2, …) is set on each segment folder and inherits to its rows. */
+  padding: 0 6px 0 calc(6px + var(--gv-depth, 0) * 14px);
   font-size: 0.76em;
   font-weight: 600;
   text-transform: none;
@@ -119,7 +120,8 @@
   list-style: none;
 }
 
-.gv-shell .gv-ref-item {
+.gv-shell .gv-ref-item,
+.gv-shell .gv-ref-item--segment {
   margin: 0;
   padding: 0;
 }
@@ -130,7 +132,7 @@
   align-items: center;
   gap: 6px;
   height: 21px;
-  padding: 0 8px 0 22px;
+  padding: 0 8px 0 calc(22px + var(--gv-depth, 0) * 14px);
   margin: 0;
   border: none;
   border-radius: 0;
