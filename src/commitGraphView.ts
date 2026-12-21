@@ -11,7 +11,13 @@ export type DisplayPrefs = {
   highlightCurrentBranch?: unknown;
   messageAlignment?: unknown;
 };
-export type CommitGraphPrefs = { fileView: "list" | "tree"; openingRevs?: string[] | null; display?: DisplayPrefs };
+export type CommitGraphPrefs = {
+  fileView: "list" | "tree";
+  /** Branch sidebar: flat groups or nested by "/" segment. Absent = flat (the pre-toggle look). */
+  branchView?: "flat" | "tree";
+  openingRevs?: string[] | null;
+  display?: DisplayPrefs;
+};
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -185,6 +191,9 @@ export function buildCommitGraphShellHtml(
     <aside id="branch-bar" class="gv-ref-sidebar gv-collapsible" data-pane="sidebar" hidden aria-label="${escapeHtml(ui.branchBarAria)}">
       <div class="gv-ref-filter gv-collapsible__body">
         <input id="branch-filter" type="search" class="gv-ref-filter__input" placeholder="${escapeHtml(ui.branchFilterPlaceholder)}" aria-label="${escapeHtml(ui.branchFilterPlaceholder)}" autocomplete="off" spellcheck="false" />
+        <button type="button" id="btn-branch-view" class="gv-ref-filter__view-btn" aria-pressed="${prefs.branchView === "tree" ? "true" : "false"}">${prefs.branchView === "tree"
+          ? '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><rect x="2" y="3" width="12" height="1.6" rx=".8"/><rect x="2" y="7.2" width="12" height="1.6" rx=".8"/><rect x="2" y="11.4" width="12" height="1.6" rx=".8"/></svg>'
+          : '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><rect x="1.5" y="2.5" width="8" height="1.6" rx=".8"/><rect x="5" y="7.2" width="9.5" height="1.6" rx=".8"/><rect x="5" y="11.9" width="9.5" height="1.6" rx=".8"/><rect x="2.6" y="4" width="1.4" height="8.6"/></svg>'}</button>
       </div>
       <div id="branch-tree-root" class="gv-ref-tree-scroll gv-collapsible__body" role="tree"></div>
     </aside>

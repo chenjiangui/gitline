@@ -26,6 +26,8 @@
   "Fetch {0}?": "{0}을(를) fetch 할까요?",
   "View as tree": "트리로 보기",
   "View as list": "목록으로 보기",
+  "View branches as tree": "브랜치를 트리로 보기",
+  "View branches as flat list": "브랜치를 평평한 목록으로 보기",
   "Open file": "파일 열기",
   "Force delete branch {0}? Unmerged commits will be lost.": "브랜치 {0}을(를) 강제 삭제할까요? 머지되지 않은 커밋이 사라집니다.",
   "Gitline": "Gitline",

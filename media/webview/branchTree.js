@@ -9,6 +9,50 @@
     return String(full).replace(/^refs\/(heads|remotes|tags)\//, "");
   };
 
+  /**
+   * Pure: nests branch entries by the "/" segments of their label ("feature/login" under
+   * "feature"). entries: [{ label, … }] (labels are display names: local names as-is, remote
+   * names with the remote prefix stripped). Returns nodes — folder:
+   * { type: "folder", name, path, count, children }, leaf: { type: "leaf", name, path, entry } —
+   * folders first, then leaves, each sorted by segment name. A folder whose only child is one
+   * folder merges with it ("release/2026/01" stays one row), like the file tree's compact folders.
+   * `path` is the full label prefix, so the DOM can key a folder's open state by group + path.
+   */
+  GV.buildBranchTree = function (entries) {
+    function byName(a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; }
+    function newFolder(name, path) {
+      return { type: "folder", name: name, path: path, count: 0, folders: {}, leaves: [] };
+    }
+    function finish(folder) {
+      var subs = Object.keys(folder.folders).map(function (k) { return finish(folder.folders[k]); }).sort(byName);
+      var leaves = folder.leaves.sort(byName);
+      var children = subs.concat(leaves);
+      if (folder.name && subs.length === 1 && leaves.length === 0) {
+        var only = subs[0];
+        return { type: "folder", name: folder.name + "/" + only.name, path: only.path, count: only.count, children: only.children };
+      }
+      return { type: "folder", name: folder.name, path: folder.path, count: folder.count, children: children };
+    }
+    var root = newFolder("", "");
+    (entries || []).forEach(function (e) {
+      var label = String((e && e.label) || "");
+      if (!label) return;
+      var parts = label.split("/");
+      if (parts.some(function (p) { return !p; })) parts = [label];
+      var node = root;
+      node.count++;
+      for (var i = 0; i < parts.length - 1; i++) {
+        if (!node.folders[parts[i]]) {
+          node.folders[parts[i]] = newFolder(parts[i], node.path ? node.path + "/" + parts[i] : parts[i]);
+        }
+        node = node.folders[parts[i]];
+        node.count++;
+      }
+      node.leaves.push({ type: "leaf", name: parts[parts.length - 1], path: label, entry: e });
+    });
+    return finish(root).children;
+  };
+
   GV.createBranchTree = function (app, menus) {
     var UI = app.UI;
     var S = app.state;
@@ -115,7 +159,56 @@
       return row;
     }
 
-    /** entries: [{ rev, label, onContext(x, y) }] */
+    /** labelText overrides the caption (tree leaves show only their last segment); rev stays full. */
+    function entryItem(e, buttonClass, current, labelText) {
+      var li = u.el("li", "gv-ref-item");
+      var btn = refButton(buttonClass, e.rev, labelText || e.label, current);
+      btn.addEventListener("contextmenu", function (ev) {
+        ev.preventDefault();
+        e.onContext(ev.clientX, ev.clientY);
+      });
+      li.appendChild(btn);
+      return li;
+    }
+
+    /**
+     * One "/" segment level in tree mode: a nested folder holding the branches under that prefix.
+     * Depth rides on --gv-depth so the summary and item paddings indent per level (CSS calc).
+     * The folder-open key is group + "/" + prefix, unique across Local and every remote.
+     */
+    function segmentFolder(node, groupKey, depth, buttonClass, current) {
+      var det = u.el("details", "gv-ref-folder gv-ref-folder--segment");
+      det.open = true;
+      det.style.setProperty("--gv-depth", String(depth));
+      var summary = u.el("summary", "gv-ref-folder__summary");
+      summary.setAttribute("data-folder-title", groupKey + "/" + node.path);
+      summary.setAttribute("aria-expanded", "true");
+      summary.appendChild(u.el("span", "gv-ref-folder__chevron"));
+      summary.appendChild(u.el("span", "gv-ref-folder__title", node.name));
+      summary.appendChild(u.el("span", "gv-ref-folder__count", String(node.count)));
+      det.appendChild(summary);
+      det.addEventListener("toggle", function () {
+        summary.setAttribute("aria-expanded", det.open ? "true" : "false");
+      });
+      var ul = u.el("ul", "gv-ref-folder__list");
+      appendNodes(node.children, groupKey, depth + 1, ul, buttonClass, current);
+      det.appendChild(ul);
+      return det;
+    }
+
+    function appendNodes(nodes, groupKey, depth, ul, buttonClass, current) {
+      nodes.forEach(function (node) {
+        if (node.type === "leaf") {
+          ul.appendChild(entryItem(node.entry, buttonClass, current, node.name));
+        } else {
+          var li = u.el("li", "gv-ref-item--segment");
+          li.appendChild(segmentFolder(node, groupKey, depth, buttonClass, current));
+          ul.appendChild(li);
+        }
+      });
+    }
+
+    /** entries: [{ rev, label, onContext(x, y) }] — flat list, or nested by label segment in tree mode. */
     function folder(title, extraClass, open, entries, buttonClass, current) {
       var det = u.el("details", "gv-ref-folder" + (extraClass ? " " + extraClass : ""));
       det.open = open;
@@ -130,16 +223,11 @@
         summary.setAttribute("aria-expanded", det.open ? "true" : "false");
       });
       var ul = u.el("ul", "gv-ref-folder__list");
-      entries.forEach(function (e) {
-        var li = u.el("li", "gv-ref-item");
-        var btn = refButton(buttonClass, e.rev, e.label, current);
-        btn.addEventListener("contextmenu", function (ev) {
-          ev.preventDefault();
-          e.onContext(ev.clientX, ev.clientY);
-        });
-        li.appendChild(btn);
-        ul.appendChild(li);
-      });
+      if (S.branchView === "tree") {
+        appendNodes(GV.buildBranchTree(entries), title, 1, ul, buttonClass, current);
+      } else {
+        entries.forEach(function (e) { ul.appendChild(entryItem(e, buttonClass, current)); });
+      }
       det.appendChild(ul);
       return det;
     }
@@ -186,8 +274,11 @@
       }
     }
 
+    var lastTree = null; // last payload, so the flat/tree toggle can redraw without a host round-trip
+
     function render(tree) {
       if (!rootEl || !tree) return;
+      lastTree = tree;
       var snap = snapshot();
       rootEl.textContent = "";
       var cur = tree.current || "";
@@ -208,6 +299,41 @@
       restore(snap);
       applyFilter();
     }
+
+    // ---- Flat / tree toggle --------------------------------------------------------------------
+    // The button shows the view you switch TO, as in the changed-files pane. The choice is
+    // per-workspace state on the host (setBranchView), like the file view; group folders keep
+    // their open state across the switch because render() snapshots by folder title.
+
+    var ICON_LIST = "<svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"currentColor\">" +
+      "<rect x=\"2\" y=\"3\" width=\"12\" height=\"1.6\" rx=\".8\"/><rect x=\"2\" y=\"7.2\" width=\"12\" height=\"1.6\" rx=\".8\"/>" +
+      "<rect x=\"2\" y=\"11.4\" width=\"12\" height=\"1.6\" rx=\".8\"/></svg>";
+    var ICON_TREE = "<svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"currentColor\">" +
+      "<rect x=\"1.5\" y=\"2.5\" width=\"8\" height=\"1.6\" rx=\".8\"/><rect x=\"5\" y=\"7.2\" width=\"9.5\" height=\"1.6\" rx=\".8\"/>" +
+      "<rect x=\"5\" y=\"11.9\" width=\"9.5\" height=\"1.6\" rx=\".8\"/><rect x=\"2.6\" y=\"4\" width=\"1.4\" height=\"8.6\"/></svg>";
+
+    var viewBtn = document.getElementById("btn-branch-view");
+    function applyBranchViewBtn() {
+      if (!viewBtn) return;
+      var treeMode = S.branchView === "tree";
+      var title = treeMode
+        ? UI.branchViewAsFlat || "View branches as flat list"
+        : UI.branchViewAsTree || "View branches as tree";
+      viewBtn.innerHTML = treeMode ? ICON_LIST : ICON_TREE;
+      viewBtn.title = title;
+      viewBtn.setAttribute("aria-label", title);
+      viewBtn.setAttribute("aria-pressed", treeMode ? "true" : "false");
+    }
+    if (viewBtn) {
+      viewBtn.addEventListener("click", function () {
+        S.branchView = S.branchView === "tree" ? "flat" : "tree";
+        app.post("setBranchView", { mode: S.branchView });
+        app.saveState();
+        applyBranchViewBtn();
+        if (lastTree) render(lastTree);
+      });
+    }
+    applyBranchViewBtn();
 
     // ---- Filter box --------------------------------------------------------------------------
     // Case-insensitive substring match on the full name, so "origin/" narrows to one remote and
