@@ -25,6 +25,8 @@ export type CommitGraphWebviewUi = {
   syncGroupAria: string;
   branchFilterPlaceholder: string;
   branchFilterNoMatch: string;
+  branchViewAsTree: string;
+  branchViewAsFlat: string;
   resizeSidebarAria: string;
   resizePreviewAria: string;
   resizeHint: string;
@@ -204,6 +206,8 @@ export function getCommitGraphWebviewUi(): CommitGraphWebviewUi {
     syncGroupAria: vscode.l10n.t("Pull, push and fetch"),
     branchFilterPlaceholder: vscode.l10n.t("Filter branches"),
     branchFilterNoMatch: vscode.l10n.t("No branch matches “{0}”"),
+    branchViewAsTree: vscode.l10n.t("View branches as tree"),
+    branchViewAsFlat: vscode.l10n.t("View branches as flat list"),
     resizeSidebarAria: vscode.l10n.t("Resize the branch list"),
     resizePreviewAria: vscode.l10n.t("Resize the preview"),
     resizeHint: vscode.l10n.t("Drag or use ←/→ to resize · double-click to reset · Enter to hide"),

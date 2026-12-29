@@ -47,6 +47,7 @@
     selectedRepo: "",
     worktrees: [],     // 当前仓库的所有 worktree 列表
     fileView: (window.__GV_PREFS__ || {}).fileView === "tree" ? "tree" : "list", // changed-files pane: flat list or folder tree
+    branchView: (window.__GV_PREFS__ || {}).branchView === "tree" || saved.branchView === "tree" ? "tree" : "flat", // branch sidebar: flat groups or nested by "/"
   };
 
   function saveState() {
@@ -57,6 +58,7 @@
       query: S.query,
       mergesMode: S.mergesMode,
       markedHash: S.markedHash,
+      branchView: S.branchView,
     });
   }
 

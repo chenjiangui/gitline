@@ -87,11 +87,16 @@ body.gv-resizing * {
 
 .gv-shell .gv-ref-filter {
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   padding: 4px 6px 3px;
   border-bottom: 1px solid var(--gv-line);
 }
 
 .gv-shell .gv-ref-filter__input {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   box-sizing: border-box;
   padding: 2px 5px;
@@ -106,6 +111,35 @@ body.gv-resizing * {
 .gv-shell .gv-ref-filter__input:focus {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: -1px;
+}
+
+/* Flat / tree toggle at the filter row's right end; shows the view it switches to. */
+.gv-shell .gv-ref-filter__view-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--gv-r-sm, 3px);
+  background: transparent;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+}
+
+.gv-shell .gv-ref-filter__view-btn:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.gv-shell .gv-ref-filter__view-btn:focus-visible {
+  outline: 1px solid var(--gv-focus);
+  outline-offset: -1px;
+}
+
+.gv-shell .gv-ref-filter__view-btn[aria-pressed="true"] {
+  background: var(--vscode-list-hoverBackground);
 }
 
 .gv-shell .gv-ref-filter-empty {
